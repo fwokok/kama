@@ -46,16 +46,18 @@
     },
     {
       "name": "kama-translate",
-      "description": "kama翻译 · 绳索救援、绳索物理、单绳技术、探洞与螺栓专业书籍英译中，内置术语库，支持本地 TMX 检索。",
-      "version": "1.0.0",
+      "description": "kama翻译 · 绳索救援、绳索物理、单绳技术、探洞与锚固专业书籍英译中和校订。1,650 个主词条，支持分领域查词、离线扫描与本地 TMX 检索。",
+      "version": "2.0.0",
       "category": "content",
-      "author": "fwokok",
+      "author": "深渊翻译组-索多桑波",
       "installName": "kama-translate",
       "files": {
         "SKILL.md": "https://raw.githubusercontent.com/fwokok/kama/master/skills/kama-translate/SKILL.md",
         "agents/openai.yaml": "https://raw.githubusercontent.com/fwokok/kama/master/skills/kama-translate/agents/openai.yaml",
+        "references/guide.md": "https://raw.githubusercontent.com/fwokok/kama/master/skills/kama-translate/references/guide.md",
         "references/study.md": "https://raw.githubusercontent.com/fwokok/kama/master/skills/kama-translate/references/study.md",
         "references/terms.csv": "https://raw.githubusercontent.com/fwokok/kama/master/skills/kama-translate/references/terms.csv",
+        "scripts/check.py": "https://raw.githubusercontent.com/fwokok/kama/master/skills/kama-translate/scripts/check.py",
         "scripts/lookup.py": "https://raw.githubusercontent.com/fwokok/kama/master/skills/kama-translate/scripts/lookup.py"
       }
     },
