@@ -4,7 +4,7 @@
 
 [下载单独安装包](https://github.com/fwokok/kama/raw/refs/heads/master/downloads/kama-translate.zip) · [浏览技能](https://github.com/fwokok/kama/tree/master/skills/kama-translate) · [词表](terms.csv) · [译法和出处](study.md)
 
-**分享给朋友时，发这个指南的链接就够了。** 仓库公开，可以直接查看和下载。技能名为 `kama-translate`，显示名为“kama翻译”。v2.0.0 收录 1,650 个英中主词条，覆盖绳索物理、救援、单绳技术、探洞、测量、锚固和试验用语。
+**分享给朋友时，发这个指南的链接就够了。** 仓库公开，可以直接查看和下载。技能名为 `kama-translate`，显示名为“kama翻译”。v2.1.0 收录 1,735 个英中主词条，覆盖绳索物理、救援、单绳技术、探洞、测量、锚固和试验用语。
 
 ## 1. 先选一种用法
 
@@ -54,7 +54,7 @@ kama-translate/
 ```text
 请用 kama翻译处理我发来的英文专业书稿，译成简体中文。
 先读取 terms.csv 和 study.md。优先匹配完整复合词，再结合领域、原书版次和图示选词。
-将单段待核、编校建议及无法消除的分歧单列，保留原文数字、单位、图表编号、否定和例外。
+将单段待核、编校建议、译名待辨及无法消除的分歧单列，保留原文数字、单位、图表编号、否定和例外。
 如读不到文件，请直接说明缺少哪个文件。不要编造词条、页码或记忆库编号。
 先给译稿，必要时附简短校注。
 ```
@@ -76,6 +76,12 @@ The diagram shows a bolt, a traverse line and a double sheet bend.
 - `double sheet bend` 对应 **B2 英文 PDF 第 61 页、中文 PDF 第 97 页**，没有对应的可靠 TMX 序号。
 
 如果回答只给译文，继续要求它展示两条实际记录。回答不符时，先检查文件是否可读、目录是否多嵌套一层，以及是否仍加载着旧版。
+
+**核对两份新增术语表**时，可在聊天中发送下面的要求。
+
+> 使用 kama翻译，查 G5#75 和 G6#172。请分别列出英文、当前译名、原表译名和依据。遇到同一缩写有两种译名时，说明按哪个版本取舍。
+
+第一条应为 working line ascender（工作绳索上升器），配套句对为 `T5#501`。第二条是 HMPE，需同时列出 G6 第 172 和 173 行的两种写法，并说明物理卷第 1197 段采用“超高分子量聚乙烯”。
 
 ## 5. 日常可复制的请求
 
@@ -106,15 +112,31 @@ python -X utf8 scripts/lookup.py "WLL, SWL, MBS, AHD and PCD" --json
 python -X utf8 scripts/lookup.py "anchor" --related --limit 12
 ```
 
-- `check.py` 会检查词条、别名、来源结构和测试句。v2.0.0 应报告 1,650 个主词条、435 个英文别名和 24 个分域词条。
+- `check.py` 会检查词条、别名、来源结构和测试句。v2.1.0 应报告 1,735 个主词条、451 个英文别名和 30 个分域词条。两份术语表共覆盖 479 行。
 - 扫描自己的 UTF-8 纯文本文件可用 `python -X utf8 scripts/lookup.py --scan "chapter.txt" --domain 探洞 --json`。脚本按出现顺序列出术语，每个概念显示一次。PDF 和 DOCX 需要先提取文本。
 - 本地有 TMX 时可用 `python -X utf8 scripts/lookup.py "rebelay" --tmx "D:\翻译记忆库" --limit 5`。将示例路径改成自己的文件或目录。这个模式按原词串检索、去除重复句对，不对原文做术语替换。
 - 默认查词显示最多 10 条，文件扫描默认显示全部。互有重叠的英语短语优先取最长项。中文反查可能命中不同的英文词，结合“辨析”列选择。
+
+### 按原表或行号核对
+
+G5 对应 BS EN 12841 文件，G6 对应 Physics for Roping Technicians 2020 文件。两份表已经合并在 `terms.csv` 中，使用时无需提供原 TXT。直接打开 CSV 时，可筛选“术语表记录”中含 `G5#` 或 `G6#` 的单元格。表格的行号和 TXT 的原始行号不同。
+
+```sh
+python -X utf8 scripts/lookup.py "working line ascender" --glossary G5 --json
+python -X utf8 scripts/lookup.py "G5#62"
+python -X utf8 scripts/lookup.py "HMPE" --glossary G6
+python -X utf8 scripts/lookup.py "rigging" --glossary G6 --domain 绳索物理
+python -X utf8 scripts/lookup.py --glossary G6 --limit 10
+```
+
+`--glossary` 限定收录范围，展示原表中的对应写法。省略查词内容时，按原表首次出现的顺序列出主词条。`--domain` 按语境选译名。两者可以一起用。G5 也包含与 G6 重复的内容，使用 G5 并不表示全都按标准译法处理。
+
+按 `G5#62` 查到的原译“试验安”疑似截断，建议译名“试验安排”有 T5 第 438 对可查。需要原表行号、附注、配套句对或不同领域的译名时，添加 `--json`。详见[两表的合并说明和核对示例](study.md)。
 
 ## 7. 更新、权限与隐私
 
 升级时先保留自己添加的词表或说明，再用新版替换这个技能目录，重新打开会话。若同一智能体同时发现个人版和项目版，请检查正在使用的文件路径。不同客户端、版本和组织策略可能会限制脚本或文件访问，本项目未逐一实机测试所有平台。
 
-公开包只含技能说明、提炼后的术语、分析和离线脚本。查词脚本不联网。在线聊天工具会接收你提交的内容，上传前确认书稿与客户资料的使用权限。翻译中的风险说明、操作约束和标准条文须按指定版本复核。
+公开包包含技能说明、术语库、分析和离线脚本。词库保留两份术语表的英中词对、原行号和附注，未附原始 TXT、书稿或 TMX 文件。查词脚本不联网。在线聊天工具会接收你提交的内容，上传前确认书稿与客户资料的使用权限。翻译中的风险说明、操作约束和标准条文须按指定版本复核。
 
 [返回 GitHub 项目](https://github.com/fwokok/kama) · [下载 kama翻译](https://github.com/fwokok/kama/raw/refs/heads/master/downloads/kama-translate.zip)
