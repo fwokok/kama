@@ -71,9 +71,42 @@ def label(row, domain=None):
     return fields(row).get(domain, row["中文"])
 
 
-def format_hit(row, domain=None):
+def entries(row, glossary=None):
+    """Read distinct source pairs while keeping every physical line and annotation."""
+    for item in split(row.get("术语表记录", "")):
+        refs, en, zh, *comment = item.split("｜")
+        for ref in refs.split():
+            code, numbers = ref.split("#")
+            if glossary is None or code == glossary:
+                yield code, tuple(map(int, numbers.split(","))), en, zh, (comment[0] if comment else "")
+
+
+def by_glossary(rows, code):
+    if not code:
+        return rows
+    pairs = []
+    for row in rows:
+        lines = [n for _, ns, *_ in entries(row, code) for n in ns]
+        if lines:
+            pairs.append((min(lines), row))
+    return [row for _, row in sorted(pairs, key=lambda pair: pair[0])]
+
+
+def source_text(row, glossary):
+    parts = []
+    for code, ns, en, zh, comment in entries(row, glossary):
+        ref = code + "#" + ",".join(map(str, ns))
+        suffix = f"（附注 {comment}）" if comment else ""
+        parts.append(f"{ref} {en} → {zh}{suffix}")
+    return "；".join(parts)
+
+
+def format_hit(row, domain=None, glossary=None):
     where = row["来源"]
-    if row["清洗后句对序号"]:
+    if where.startswith("G"):
+        numbers = sorted(n for _, ns, *_ in entries(row, where) for n in ns)
+        where += "#" + ",".join(map(str, numbers))
+    elif row["清洗后句对序号"]:
         where += " #" + row["清洗后句对序号"]
     elif row["英文PDF页"]:
         where += " 英 p." + row["英文PDF页"] + " 中 " + row["中文PDF页或段"]
@@ -84,15 +117,33 @@ def format_hit(row, domain=None):
     gloss = label(row, domain)
     variants = "  " + row["分域译名"] if row["分域译名"] else ""
     note = "  " + row["辨析"] if row["辨析"] else ""
+    extra = ""
+    if glossary:
+        extra = "\n  原表 " + source_text(row, glossary)
+        if row.get("配套句对"):
+            extra += "\n  配套句对 " + row["配套句对"]
+    elif row.get("术语表记录"):
+        refs = []
+        for code in ("G5", "G6"):
+            nums = sorted(n for _, ns, *_ in entries(row, code) for n in ns)
+            if nums:
+                ref = code + "#" + ",".join(map(str, nums))
+                if ref != where:
+                    refs.append(ref)
+        if refs:
+            extra = "  另见 " + "、".join(refs)
     return (f"{row['英文']} → {gloss}  [{domain_label} {where} · {row['译名依据']}]"
-            + variants + note)
+            + variants + note + extra)
 
 
 class Glossary:
-    def __init__(self, rows):
+    def __init__(self, rows, glossary=None):
         self.rows = rows
         self.en = defaultdict(list)
         self.zh = defaultdict(list)
+        self.raw = defaultdict(list)
+        self.line_index = {}
+        self.glossary = glossary
         self.lengths = defaultdict(set)
         self.max_zh = 0
         self.domains = set()
@@ -100,6 +151,14 @@ class Glossary:
         for i, row in enumerate(rows):
             self.domains.add(row["领域"])
             self.domains.update(fields(row))
+            # Source-only strings (including a truncated translation) are exact lookups,
+            # never suggestions or standalone scan triggers.
+            for code, ns, en, zh, _ in entries(row, glossary):
+                for n in ns:
+                    self.line_index[f"{code}#{n}".casefold()] = i
+                for word in (en, zh):
+                    if i not in self.raw[normal(word)]:
+                        self.raw[normal(word)].append(i)
             english = [row["英文"]] + split(row["英文别名"])
             chinese = choices(row)
             self.longer.append([normal(v) for v in english + chinese if v])
@@ -119,7 +178,11 @@ class Glossary:
                     self.max_zh = max(self.max_zh, len(value))
 
     def exact(self, query):
-        return list(dict.fromkeys(self.en.get(tokens(query), []) + self.zh.get(normal(query), [])))
+        key = normal(query)
+        if key in self.line_index:
+            return [self.line_index[key]]
+        return list(dict.fromkeys(self.en.get(tokens(query), []) + self.zh.get(key, [])
+                                  + self.raw.get(key, [])))
 
     def scan(self, text):
         """Longest left-to-right match, retaining ties and repeated concepts only once."""
@@ -164,6 +227,8 @@ class Glossary:
         target = normal(query)
         exact = [] if scan_only else self.exact(query)
         seen = set()
+        if not exact and re.fullmatch(r"g[56]#\d+", target):
+            return
         if exact:
             ranked = sorted(exact, key=lambda i: (
                 bool(domain and domain not in fields(self.rows[i]) and self.rows[i]["领域"] != domain),
@@ -254,12 +319,16 @@ def concordance(source, query):
         raise SystemExit("没有可完整读取的 TMX 文件。")
 
 
-
 def stats(rows):
+    records = [item for row in rows for item in entries(row)]
     return {
         "主词条": len(rows),
         "英文别名": sum(len(split(row["英文别名"])) for row in rows),
         "分域词条": sum(bool(row["分域译名"]) for row in rows),
+        "术语表覆盖主词条": sum(bool(row.get("术语表记录")) for row in rows),
+        "术语表原始行数": {code: sum(len(ns) for c, ns, *_ in records if c == code)
+                         for code in ("G5", "G6")},
+        "术语表不同词对": len({(en, zh) for _, _, en, zh, _ in records}),
         "译名依据": dict(sorted(Counter(row["译名依据"] for row in rows).items())),
         "代表来源": dict(sorted(Counter(row["来源"] for row in rows).items())),
     }
@@ -267,20 +336,24 @@ def stats(rows):
 
 def main():
     rows = terms()
-    index = Glossary(rows)
+    domains = {key for r in rows for key in [r["领域"], *fields(r)]}
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("text", nargs="?", help="英文、中文、缩写或整句")
+    parser.add_argument("text", nargs="?", help="英文、中文、缩写、整句或术语表行号，如 G5#75")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--stats", action="store_true", help="核对本地版本的词条统计")
     mode.add_argument("--scan", type=Path, metavar="FILE", help="扫描 UTF-8 纯文本，按出现顺序列出术语")
     mode.add_argument("--tmx", type=Path, help="在本地单个 TMX 或目录中按原词串检索例句")
-    parser.add_argument("--domain", choices=sorted(index.domains), help="优先选用指定领域的译名")
-    parser.add_argument("--limit", type=int, help="限制结果数，默认查词 10 条，文件扫描不限")
+    parser.add_argument("--glossary", type=str.upper, choices=("G5", "G6"),
+                        help="限查 G5（BS EN 12841）或 G6（绳索物理）收录的词条，并显示原始译形")
+    parser.add_argument("--domain", choices=sorted(domains), help="优先选用指定领域的译名")
+    parser.add_argument("--limit", type=int, help="限制结果数，默认查词 10 条，文件扫描和整表列出时不限")
     parser.add_argument("--related", action="store_true", help="附列包含本词的复合词")
     parser.add_argument("--json", action="store_true", help="输出结构化结果，含出处及定位信息")
     args = parser.parse_args()
     if args.limit is not None and args.limit < 1:
         parser.error("--limit 应为正整数")
+    if args.glossary and (args.tmx or args.stats):
+        parser.error("--glossary 用于筛选内置词条，不能与 --tmx 或 --stats 同用")
     if args.stats:
         print(json.dumps(stats(rows), ensure_ascii=False, indent=2))
         return
@@ -293,19 +366,32 @@ def main():
             parser.error(f"无法按 UTF-8 读取文件，{error}")
     else:
         query = args.text or ""
-    if not normal(query):
+    listing = bool(args.glossary and args.text is None and not args.scan)
+    if not listing and not normal(query):
         parser.error("请输入非空查询或选择一个非空文本文件。")
-    limit = args.limit if args.limit is not None else (None if args.scan else 10)
+    limit = args.limit if args.limit is not None else (None if args.scan or listing else 10)
     if args.tmx:
         if args.domain or args.related:
             parser.error("--tmx 检索原文，不支持 --domain 或 --related")
         results = list(islice(concordance(args.tmx, normal(query)), limit))
         formatted = results
     else:
-        results = list(islice(index.find(query, args.domain, args.related, bool(args.scan)), limit))
-        formatted = [format_hit(row, args.domain) for row in results]
+        subset = by_glossary(rows, args.glossary)
+        if listing:
+            hits = iter(subset)
+        else:
+            index = Glossary(subset, args.glossary)
+            hits = index.find(query, args.domain, args.related, bool(args.scan))
+        results = list(islice(hits, limit))
+        source = args.glossary
+        if not source and re.fullmatch(r"g[56]#\d+", normal(query)):
+            source = normal(query)[:2].upper()
+        formatted = [format_hit(row, args.domain, source) for row in results]
         if args.json:
             results = [dict(row, 当前译名=label(row, args.domain)) for row in results]
+            if source:
+                for row in results:
+                    row["所选原表"] = source_text(row, source)
     if args.json:
         print(json.dumps(results, ensure_ascii=False, indent=2))
     elif formatted:
