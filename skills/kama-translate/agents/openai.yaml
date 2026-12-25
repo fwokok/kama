@@ -1,4 +1,4 @@
 interface:
   display_name: "kama翻译"
-  short_description: "参考三组人工译本和七份翻译记忆库，翻译与校订绳索技术、探洞和螺栓专业书籍"
+  short_description: "参考三组人工译本、七份翻译记忆库和两份术语表，翻译与校订绳索、探洞和锚固书籍"
   default_prompt: "使用 $kama-translate 翻译这段专业书稿，核对术语、警示、图号和单位。"
