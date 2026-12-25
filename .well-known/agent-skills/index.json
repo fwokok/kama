@@ -46,8 +46,8 @@
     },
     {
       "name": "kama-translate",
-      "description": "kama翻译 · 绳索救援、绳索物理、单绳技术、探洞与锚固专业书籍英译中和校订。1,650 个主词条，支持分领域查词、离线扫描与本地 TMX 检索。",
-      "version": "2.0.0",
+      "description": "kama翻译 · 绳索救援、绳索物理、单绳技术、探洞与锚固专业书籍英译中和校订。1,735 个主词条，支持两份术语表按行回查、分领域选词、离线扫描与本地 TMX 检索。",
+      "version": "2.1.0",
       "category": "content",
       "author": "深渊翻译组-索多桑波",
       "installName": "kama-translate",
